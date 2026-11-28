@@ -59,7 +59,13 @@ const DOM = {
     get editContent() { return document.getElementById("edit"); },
 
     get passwordEyeIcon() { return document.querySelectorAll(".password-eye-icon")},
-    get listContainer() { return document.getElementById("reservationsList")}
+    get listContainer() { return document.getElementById("reservationsList")},
+
+    // opakovací tlačítko v přidávacím formuláři
+    get repeatGroup() { return document.getElementById("repeatGroup"); },
+    get eventRepeat() { return document.getElementById("eventRepeat"); },
+    get repeatUntilGroup() { return document.getElementById("repeatUntilGroup"); },
+    get eventRepeatUntil() { return document.getElementById("eventRepeatUntil"); }
 };
 
 const today = new Date().toISOString().split('T')[0];
@@ -630,6 +636,11 @@ function initCalendar() {
                 clientTelInput.value = props.client_phone || "";
                 clientEmailInput.value = props.client_email || "";
                 DOM.eventTitle.value = "booked";
+
+                if (DOM.repeatGroup) DOM.repeatGroup.style.display = "none";
+                if (DOM.repeatUntilGroup) DOM.repeatUntilGroup.style.display = "none";
+                if (DOM.eventRepeatUntil) DOM.eventRepeatUntil.required = false;
+
             } else {
                 DOM.clientInfo.forEach(element => element.classList.remove("active"));
                 clientNameInput.value = "";
@@ -728,6 +739,30 @@ DOM.eventTitle.addEventListener("change", function(e) {
     }
 })
 
+// opakovací tlačítko
+if (DOM.eventRepeat) {
+    DOM.eventRepeat.addEventListener("change", function () {
+        const isRepeating = this.value !== "none";
+
+        if (DOM.repeatUntilGroup) {
+            DOM.repeatUntilGroup.style.display = isRepeating ? "block" : "none";
+        }
+
+        if (DOM.eventRepeatUntil) {
+            DOM.eventRepeatUntil.required = isRepeating;
+
+            if (isRepeating && !DOM.eventRepeatUntil.value) {
+                const defaultUntil = savedLimitDate || (DOM.limitDateInput ? DOM.limitDateInput.value : "");
+                if (defaultUntil) {
+                    DOM.eventRepeatUntil.value = defaultUntil;
+                }
+            } else if (!isRepeating) {
+                DOM.eventRepeatUntil.value = "";
+            }
+        }
+    });
+}
+
 // nastavení rozsahu zobrazení rozpisu - kalendáře
 DOM.limitDateInput.addEventListener("change", function() {
     const selectedDate = this.value;
@@ -793,6 +828,9 @@ DOM.adminEventsForm.addEventListener("submit", function(e) {
     }
 
     // TADY PŘIDÁVÁME KLIENTSKSÁ DATA DO FORMULAR DATA
+    const repeatVal = !currentEditingId && DOM.eventRepeat ? DOM.eventRepeat.value : "none";
+    const repeatUntilVal = repeatVal !== "none" && DOM.eventRepeatUntil ? DOM.eventRepeatUntil.value : null;
+
     const formData = {
         title: finalTitle,
         start: startVal,
@@ -802,7 +840,9 @@ DOM.adminEventsForm.addEventListener("submit", function(e) {
         surname: clientSurnameVal,
         phone: clientTelVal,
         email: clientEmailVal,
-        date: startVal // Pro tabulku reservations (sloupec date)
+        date: startVal,
+        repeat: repeatVal,
+        repeatUntil: repeatUntilVal
     };
 
     const url = currentEditingId 

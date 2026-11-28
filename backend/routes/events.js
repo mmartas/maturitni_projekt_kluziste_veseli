@@ -67,53 +67,80 @@ router.get('/', async (req, res) => {
 // 2. Vytvoření nové události a rezervace
 router.post('/', async (req, res) => {
     try {
-        const { title, start, end, type, name, surname, phone, email, date } = req.body;
+        const {
+            title,
+            start,
+            end,
+            type,
+            name,
+            surname,
+            phone,
+            email,
+            repeat = 'none',
+            repeatUntil = null
+        } = req.body;
 
-        const [overlapping] = await pool.query(
-            "SELECT id FROM events WHERE start < ? AND end > ?",
-            [end, start]
-        );
+        const occurrences = generateOccurrences(start, end, repeat, repeatUntil);
 
-        if (overlapping.length > 0) {
-            return res.json({ success: false, error: "Zvolený termín se překrývá s jinou událostí!" });
+        if (occurrences.length === 0) {
+            return res.json({
+                success: false,
+                error: "Neplatný časový rozsah nebo datum ukončení opakování."
+            });
         }
 
-        const [result] = await pool.query(
-            "INSERT INTO events (title, start, end, type, is_published) VALUES (?, ?, ?, ?, 0)",
-            [title, start, end, type]
-        );
+        let createdCount = 0;
+        let skippedCount = 0;
 
-        const eventId = result.insertId;
-
-        if (surname && surname.trim() !== '') {
-            await pool.query(
-                "INSERT INTO reservations (event_id, name, surname, email, phone, date) VALUES (?, ?, ?, ?, ?, ?)",
-                [eventId, name || '', surname, email || '', phone || '', date || start]
+        for (const slot of occurrences) {
+            const [overlapping] = await pool.query(
+                "SELECT id FROM events WHERE pending_delete = 0 AND start < ? AND end > ?",
+                [slot.end, slot.start]
             );
 
-            // Odeslání e-mailu klientovi, pokud vyplnil e-mailovou adresu
-            if (email && email.trim() !== '') {
-                const mailOptions = {
-                    from: '"Kluziště Veselí" <kluzistevcentruveseli@gmail.com>',
-                    to: email,
-                    subject: 'Potvrzení rezervace kluziště',
-                    text: `Dobrý den, ${name || ''} ${surname},\n\nbyla Vám vytvořena rezervace na termín od ${start} do ${end}.\n\nTěšíme se na vás!`
-                };
-
-                transporter.sendMail(mailOptions, (error, info) => {
-                    if (error) {
-                        console.error("Chyba při odesílání e-mailu klientovi z adminu:", error);
-                    } else {
-                        console.log("E-mail klientovi úspěšně odeslán:", info.response);
-                    }
-                });
+            if (overlapping.length > 0) {
+                skippedCount++;
+                continue;
             }
+
+            const [result] = await pool.query(
+                "INSERT INTO events (title, start, end, type, is_published) VALUES (?, ?, ?, ?, 0)",
+                [title, slot.start, slot.end, type]
+            );
+            const eventId = result.insertId;
+
+            if (surname && surname.trim() !== '') {
+                await pool.query(
+                    "INSERT INTO reservations (event_id, name, surname, email, phone, date) VALUES (?, ?, ?, ?, ?, ?)",
+                    [eventId, name || '', surname, email || '', phone || '', slot.start]
+                );
+            }
+
+            createdCount++;
         }
+
+        if (createdCount === 0) {
+            return res.json({
+                success: false,
+                error: repeat === 'none'
+                    ? "Zvolený termín se překrývá s jinou událostí!"
+                    : "Všechny zvolené termíny se překrývají s již existujícími událostmi!"
+            });
+        }
+
         await updateRentCounts();
 
-        res.json({ success: true, message: "Událost a rezervace byla úspěšně vložena!" });
+        let message = "Nová událost byla úspěšně vytvořena.";
+        if (repeat !== 'none') {
+            message = `Vytvořeno ${createdCount} opakujících se událostí.`;
+            if (skippedCount > 0) {
+                message += ` (${skippedCount} termínů přeskočeno kvůli kolizi.)`;
+            }
+        }
+
+        res.json({ success: true, message, createdCount, skippedCount });
     } catch (err) {
-        console.error("Chyba při vkládání událostí: ", err);
+        console.error("Chyba při vkládání událostí:", err);
         res.status(500).json({ error: "Chyba serveru při ukládání" });
     }
 });
@@ -265,5 +292,87 @@ router.get('/pending-status', async (req, res) => {
         res.status(500).json({ success: false, error: "Chyba serveru" });
     }
 });
+
+function formatLocalSqlDateTime(date) {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    const hh = String(date.getHours()).padStart(2, '0');
+    const mm = String(date.getMinutes()).padStart(2, '0');
+    const ss = String(date.getSeconds()).padStart(2, '0');
+    return `${y}-${m}-${d} ${hh}:${mm}:${ss}`;
+}
+
+function addMonthsSafe(baseDate, monthsToAdd) {
+    const target = new Date(baseDate.getTime());
+    const originalDay = target.getDate();
+    target.setDate(1);
+    target.setMonth(target.getMonth() + monthsToAdd);
+    const maxDayInMonth = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+    target.setDate(Math.min(originalDay, maxDayInMonth));
+    return target;
+}
+
+function generateOccurrences(startStr, endStr, repeat = 'none', repeatUntilStr = null) {
+    const startDate = new Date(startStr);
+    const endDate = new Date(endStr);
+
+    if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime()) || endDate <= startDate) {
+        return [];
+    }
+
+    const durationMs = endDate.getTime() - startDate.getTime();
+
+    if (!repeat || repeat === 'none' || !repeatUntilStr) {
+        return [{
+            start: formatLocalSqlDateTime(startDate),
+            end: formatLocalSqlDateTime(endDate)
+        }];
+    }
+
+    const [uYear, uMonth, uDay] = repeatUntilStr.split('-').map(Number);
+    const untilDate = new Date(uYear, uMonth - 1, uDay, 23, 59, 59, 999);
+
+    if (untilDate < startDate) {
+        return [];
+    }
+
+    const occurrences = [];
+    let stepIndex = 0;
+
+    while (true) {
+        let currentStart;
+
+        if (repeat === 'daily' || repeat === 'weekdays') {
+            currentStart = new Date(startDate.getTime());
+            currentStart.setDate(startDate.getDate() + stepIndex);
+        } else if (repeat === 'weekly') {
+            currentStart = new Date(startDate.getTime());
+            currentStart.setDate(startDate.getDate() + stepIndex * 7);
+        } else if (repeat === 'monthly') {
+            currentStart = addMonthsSafe(startDate, stepIndex);
+        } else {
+            break;
+        }
+
+        if (currentStart > untilDate) break;
+
+        const dayOfWeek = currentStart.getDay(); // 0 = neděle, 6 = sobota
+        const isWeekday = dayOfWeek >= 1 && dayOfWeek <= 5;
+
+        if (repeat !== 'weekdays' || isWeekday) {
+            const currentEnd = new Date(currentStart.getTime() + durationMs);
+            occurrences.push({
+                start: formatLocalSqlDateTime(currentStart),
+                end: formatLocalSqlDateTime(currentEnd)
+            });
+        }
+
+        stepIndex++;
+        if (stepIndex > 730) break; // bezpečnostní pojistka (max 2 roky)
+    }
+
+    return occurrences;
+}
 
 module.exports = router;

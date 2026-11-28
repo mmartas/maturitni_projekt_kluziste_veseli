@@ -198,6 +198,21 @@
                                     <label>Konec:</label>
                                     <input type="datetime-local" id="eventEnd" required>
                                 </div>
+                                <div class="form_group" id="repeatGroup">
+                                    <label for="eventRepeat">Opakovat:</label>
+                                    <select id="eventRepeat">
+                                        <option value="none">Neopakovat</option>
+                                        <option value="daily">Denně</option>
+                                        <option value="weekdays">V pracovní dny</option>
+                                        <option value="weekly">Týdně</option>
+                                        <option value="monthly">Měsíčně</option>
+                                    </select>
+                                </div>
+
+                                <div class="form_group" id="repeatUntilGroup" style="display: none;">
+                                    <label for="eventRepeatUntil">Opakovat do:</label>
+                                    <input type="date" id="eventRepeatUntil">
+                                </div>
                                 <div class="form_buttons">
                                     <button title="Přidat událost" type="submit" id="submitBtn" class="big-action-button box_glass_effect_green">
                                         <i class="fa-solid fa-check"></i>
