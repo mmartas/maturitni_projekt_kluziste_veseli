@@ -24,7 +24,7 @@ router.get('/', async (req, res) => {
                     r.phone AS client_phone,
                     r.email AS client_email
                 FROM events e
-                LEFT JOIN reservations r ON e.id = r.event_id
+                LEFT JOIN reservations r ON e.id = r.event_id AND r.pending_delete = 0
                 WHERE e.pending_delete = 0
             `
             : `
@@ -245,6 +245,10 @@ router.post('/publish-schedule', async (req, res) => {
         );
 
         await pool.query(
+            "DELETE FROM reservations WHERE pending_delete = 1"
+        );
+
+        await pool.query(
             `UPDATE events
              SET
                  title = COALESCE(draft_title, title),
@@ -284,6 +288,8 @@ router.post('/discard-changes', async (req, res) => {
         // 3. Obnoví události označené ke smazání
         await pool.query("UPDATE events SET pending_delete = 0 WHERE pending_delete = 1");
 
+        await pool.query("UPDATE reservations SET pending_delete = 0 WHERE pending_delete = 1");
+
         // 4. Zahodí nepublikované úpravy u již zveřejněných událostí
         await pool.query(`
             UPDATE events
@@ -317,9 +323,17 @@ router.get('/pending-status', async (req, res) => {
                OR draft_type IS NOT NULL
         `);
 
+        const [resRows] = await pool.query(`
+            SELECT COUNT(*) AS pendingResCount
+            FROM reservations
+            WHERE pending_delete = 1
+        `);
+
+        const totalPending = rows[0].pendingCount + resRows[0].pendingResCount;
+
         res.json({
             success: true,
-            hasPendingChanges: rows[0].pendingCount > 0
+            hasPendingChanges: totalPending > 0
         });
     } catch (err) {
         console.error("Chyba při kontrole nepublikovaných změn:", err);

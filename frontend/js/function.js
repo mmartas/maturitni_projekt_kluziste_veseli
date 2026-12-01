@@ -259,7 +259,7 @@ function resetFormMode() {
         element.classList.remove("active");
     })
 
-    if (DOM.repeatGroup) DOM.repeatGroup.style.display = "block";
+    if (DOM.repeatGroup) DOM.repeatGroup.style.display = "flex";
     if (DOM.repeatUntilGroup) DOM.repeatUntilGroup.style.display = "none";
     if (DOM.eventRepeatUntil) DOM.eventRepeatUntil.required = false;
     

@@ -88,19 +88,34 @@ router.get('/unread-count', async (req, res) => {
 });
 
 // 10. zrušení rezervace
+// router.delete('/by-event/:eventId', async (req, res) => {
+//     try {
+//         const eventId = req.params.eventId;
+        
+//         await pool.query("DELETE FROM reservations WHERE event_id = ?", [eventId]);
+//         await updateRentCounts();
+//         res.json({ success: true, message: "Rezervace byla zrušena, blok je opět volný." });
+//     } catch (err) {
+//         console.error("Chyba při rušení rezervace:", err);
+//         res.status(500).json({ error: "Chyba serveru" });
+//     }
+// });
+
 router.delete('/by-event/:eventId', async (req, res) => {
     try {
         const eventId = req.params.eventId;
-        
-        await pool.query("DELETE FROM reservations WHERE event_id = ?", [eventId]);
-        await updateRentCounts();
-        res.json({ success: true, message: "Rezervace byla zrušena, blok je opět volný." });
+
+        await pool.query(
+            "UPDATE reservations SET pending_delete = 1 WHERE event_id = ?",
+            [eventId]
+        );
+
+        res.json({ success: true, message: "Rezervace byla označena ke zrušení." });
     } catch (err) {
-        console.error("Chyba při rušení rezervace:", err);
-        res.status(500).json({ error: "Chyba serveru" });
+        console.error("Chyba při rušení rezervace k eventu:", err);
+        res.status(500).json({ error: "Chyba serveru při rušení rezervace" });
     }
 });
-
 
 
 module.exports = router;

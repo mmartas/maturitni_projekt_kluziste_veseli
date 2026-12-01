@@ -779,7 +779,7 @@ if (DOM.eventRepeat) {
         const isRepeating = this.value !== "none";
 
         if (DOM.repeatUntilGroup) {
-            DOM.repeatUntilGroup.style.display = isRepeating ? "block" : "none";
+            DOM.repeatUntilGroup.style.display = isRepeating ? "flex" : "none";
         }
 
         if (DOM.eventRepeatUntil) {
@@ -1436,9 +1436,10 @@ document.addEventListener("change", (e) => {
 });
 
 document.addEventListener("click", async (e) => {
-    // 1. Kliknutí na UPDATE BUTTON (#updateLimitDateBtn)
-    if (DOM.publishBtn) {
-        if (DOM.publishBtn.disabled) return;
+    // 1. Kliknutí konkrétně na UPDATE BUTTON (#publishBtn)
+    const publishBtn = e.target.closest("#publishBtn");
+    if (publishBtn) {
+        if (publishBtn.disabled) return;
 
         const limitDateInput = document.getElementById("limitDate");
         const manualDate = limitDateInput && limitDateInput.value && limitDateInput.value !== savedLimitDate
@@ -1446,7 +1447,7 @@ document.addEventListener("click", async (e) => {
             : null;
         const dateToSave = manualDate || latestEventLimitDate || savedLimitDate || (limitDateInput ? limitDateInput.value : null) || today;
 
-        DOM.publishBtn.disabled = true;
+        publishBtn.disabled = true;
 
         try {
             const response = await fetch('/api/events/publish-schedule', {
@@ -1479,16 +1480,16 @@ document.addEventListener("click", async (e) => {
             }
 
             setScheduleButtonsState(false);
-            showFormMessage(DOM.publishBtn, "Rozpis byl aktualizován.", true);
+            showFormMessage(DOM.adminEventsForm, "Rozpis byl aktualizován.", true);
         } catch (err) {
             console.error("Chyba při aktualizaci limitního data:", err);
             setScheduleButtonsState(true);
-            showFormMessage(DOM.publishBtn, "Rozpis se nepodařilo aktualizovat.", false);
+            showFormMessage(DOM.adminEventsForm, "Rozpis se nepodařilo aktualizovat.", false);
         }
         return;
     }
 
-    // 2. Kliknutí na ZRUŠIT ZMĚNY (#discardScheduleChangesBtn)
+    // 2. Kliknutí konkrétně na ZRUŠIT ZMĚNY (#discardBtn)
     const discardBtn = e.target.closest("#discardBtn");
     if (discardBtn) {
         if (!confirm("Opravdu chcete zrušit všechny nepublikované změny?")) return;
@@ -1524,13 +1525,11 @@ document.addEventListener("click", async (e) => {
                 calendar.refetchEvents();
             }
 
-            const targetBtn = DOM.publishBtn || discardBtn;
             setScheduleButtonsState(false);
-            showFormMessage(targetBtn, "Nepublikované změny byly zrušeny.", true);
+            showFormMessage(DOM.adminEventsForm, "Nepublikované změny byly zrušeny.", true);
         } catch (err) {
             console.error("Chyba při rušení změn:", err);
-            const targetBtn = document.getElementById("updateLimitDateBtn") || discardBtn;
-            showFormMessage(targetBtn, "Změny se nepodařilo zrušit.", false);
+            showFormMessage(DOM.adminEventsForm, "Změny se nepodařilo zrušit.", false);
         }
     }
 });
