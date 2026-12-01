@@ -270,6 +270,40 @@ router.post('/publish-schedule', async (req, res) => {
     }
 });
 
+router.post('/discard-changes', async (req, res) => {
+    try {
+        // 1. Smaže případné rezervace navázané na ještě nezveřejněné události
+        await pool.query(`
+            DELETE FROM reservations
+            WHERE event_id IN (SELECT id FROM events WHERE is_published = 0)
+        `);
+
+        // 2. Smaže nově přidané, ale ještě nezveřejněné události
+        await pool.query("DELETE FROM events WHERE is_published = 0");
+
+        // 3. Obnoví události označené ke smazání
+        await pool.query("UPDATE events SET pending_delete = 0 WHERE pending_delete = 1");
+
+        // 4. Zahodí nepublikované úpravy u již zveřejněných událostí
+        await pool.query(`
+            UPDATE events
+            SET
+                draft_title = NULL,
+                draft_start = NULL,
+                draft_end = NULL,
+                draft_type = NULL
+            WHERE is_published = 1
+        `);
+
+        await updateRentCounts();
+
+        res.json({ success: true });
+    } catch (err) {
+        console.error("Chyba při rušení nepublikovaných změn:", err);
+        res.status(500).json({ success: false, error: "Chyba serveru" });
+    }
+});
+
 router.get('/pending-status', async (req, res) => {
     try {
         const [rows] = await pool.query(`

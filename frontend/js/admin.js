@@ -126,9 +126,21 @@ document.addEventListener("DOMContentLoaded", () => {
     })
 
     // Přepínání menu v levém admin panelu (schování/zobrazení)
-    DOM.menuSlideToggle.addEventListener("click", () => {
-        DOM.menuWrapper.classList.toggle("menu-collapsed");
-    });
+    const mobileMenuQuery = window.matchMedia("(max-width: 568px)");
+
+    function syncMobileSidebarState(e) {
+        if (!DOM.menuWrapper) return;
+        DOM.menuWrapper.classList.toggle("menu-collapsed", e.matches);
+    }
+
+    syncMobileSidebarState(mobileMenuQuery);
+    mobileMenuQuery.addEventListener("change", syncMobileSidebarState);
+
+    if (DOM.menuSlideToggle && DOM.menuWrapper) {
+        DOM.menuSlideToggle.addEventListener("click", () => {
+            DOM.menuWrapper.classList.toggle("menu-collapsed");
+        });
+    }
 
     // Načtení limitDate z backendu a nastavení do inputu a dashboardu
     // V DOMContentLoaded:
@@ -543,12 +555,33 @@ function getEffectiveAdminEndDate() {
     return latestEventLimitDate || savedLimitDate || null;
 }
 
+let calendarResizeObserverInitialized = false;
+function setupCalendarResizeObserver() {
+    if (calendarResizeObserverInitialized) return;
+
+    const resizeTarget = DOM.adminContent || document.getElementById("calendar")?.parentElement;
+    if (!resizeTarget || typeof ResizeObserver === "undefined") return;
+
+    let resizeRaf = null;
+    const observer = new ResizeObserver(() => {
+        if (!calendar || !DOM.eventsContent?.classList.contains("active")) return;
+        if (resizeRaf) cancelAnimationFrame(resizeRaf);
+        resizeRaf = requestAnimationFrame(() => {
+            calendar.updateSize();
+        });
+    });
+
+    observer.observe(resizeTarget);
+    calendarResizeObserverInitialized = true;
+}
+
 // vykreslení kalendáře
 function initCalendar() {
     if (calendarInitialized) {
         if (calendar) {
             setTimeout(() => {
                 calendar.render();
+                setupCalendarResizeObserver();
                 calendar.updateSize();
             }, 50);
         }
@@ -723,6 +756,7 @@ function initCalendar() {
         }
     });
     calendar.render();
+    setupCalendarResizeObserver();
     calendarInitialized = true;
 }
 
@@ -783,8 +817,7 @@ DOM.limitDateInput.addEventListener("change", function() {
             calendar.setOption('validRange', {
                 end: nextDay
             });
-            DOM.publishBtn.disabled = false;
-            DOM.publishBtn.classList.remove("is-synced");
+            setScheduleButtonsState(true);
         }
     })
     .catch(error => console.error('Chyba při ukládání:', error));
@@ -862,8 +895,7 @@ DOM.adminEventsForm.addEventListener("submit", function(e) {
             calendar.refetchEvents(); 
             resetFormMode();
             refreshLimitPreviewFromCalendar();
-            DOM.publishBtn.disabled = false;
-            DOM.publishBtn.classList.remove("is-synced");
+            setScheduleButtonsState(true);
 
             const successText = isEditing 
                 ? "Změny byly úspěšně uloženy" 
@@ -897,8 +929,7 @@ DOM.deleteBtn.addEventListener("click", function() {
                 if (res.success) {
                     calendar.refetchEvents();
                     resetFormMode();
-                    DOM.publishBtn.disabled = false;
-                    DOM.publishBtn.classList.remove("is-synced");
+                    setScheduleButtonsState(true);
                     setTimeout(() => {
                         refreshLimitPreviewFromCalendar();
                     }, 150);
@@ -919,8 +950,7 @@ DOM.deleteBtn.addEventListener("click", function() {
                 if (res.success) {
                     calendar.refetchEvents();
                     resetFormMode();
-                    DOM.publishBtn.disabled = false;
-                    DOM.publishBtn.classList.remove("is-synced");
+                    setScheduleButtonsState(true);
                     setTimeout(() => {
                         refreshLimitPreviewFromCalendar();
                     }, 150);
@@ -1380,33 +1410,43 @@ async function refreshLimitPreviewFromCalendar() {
         const hasLimitChange = Boolean(latestEventLimitDate && savedLimitDate && latestEventLimitDate !== savedLimitDate);
         const hasPending = Boolean(statusData.success && statusData.hasPendingChanges) || hasLimitChange;
 
-        if (DOM.publishBtn) {
-            DOM.publishBtn.disabled = !hasPending;
-            DOM.publishBtn.classList.toggle("is-synced", !hasPending);
-        }
+        setScheduleButtonsState(hasPending);
     } catch (err) {
         console.error("Chyba při zjišťování nejzazšího data událostí:", err);
     }
 }
 
-if (DOM.limitDateInput && DOM.publishBtn) {
-    DOM.limitDateInput.addEventListener("change", () => {
-        const isChanged = Boolean(DOM.limitDateInput.value && DOM.limitDateInput.value !== savedLimitDate);
-        DOM.publishBtn.disabled = !isChanged;
-        DOM.publishBtn.classList.toggle("is-synced", !isChanged);
-    });
+function setScheduleButtonsState(hasPending) {
+    const discardBtn = document.getElementById("discardBtn");
+
+    if (DOM.publishBtn) {
+        DOM.publishBtn.disabled = !hasPending;
+        DOM.publishBtn.classList.toggle("is-synced", !hasPending);
+    }
+    if (discardBtn) {
+        discardBtn.style.display = hasPending ? "block" : "none";
+    }
 }
 
-if (DOM.publishBtn) {
-    DOM.publishBtn.disabled = true;
-    DOM.publishBtn.classList.add("is-synced");
+document.addEventListener("change", (e) => {
+    if (e.target && e.target.id === "limitDate") {
+        const isChanged = Boolean(e.target.value && e.target.value !== savedLimitDate);
+        setScheduleButtonsState(isChanged);
+    }
+});
 
-    DOM.publishBtn.addEventListener("click", async function () {
-        const manualDate = DOM.limitDateInput && DOM.limitDateInput.value !== savedLimitDate
-            ? DOM.limitDateInput.value
+document.addEventListener("click", async (e) => {
+    // 1. Kliknutí na UPDATE BUTTON (#updateLimitDateBtn)
+    if (DOM.publishBtn) {
+        if (DOM.publishBtn.disabled) return;
+
+        const limitDateInput = document.getElementById("limitDate");
+        const manualDate = limitDateInput && limitDateInput.value && limitDateInput.value !== savedLimitDate
+            ? limitDateInput.value
             : null;
-        const dateToSave = manualDate || latestEventLimitDate || savedLimitDate;
-        if (!dateToSave) return;
+        const dateToSave = manualDate || latestEventLimitDate || savedLimitDate || (limitDateInput ? limitDateInput.value : null) || today;
+
+        DOM.publishBtn.disabled = true;
 
         try {
             const response = await fetch('/api/events/publish-schedule', {
@@ -1421,6 +1461,15 @@ if (DOM.publishBtn) {
             }
 
             savedLimitDate = dateToSave;
+            latestEventLimitDate = dateToSave;
+
+            const dashboardLimitDate = document.getElementById("endEventsDate");
+            if (dashboardLimitDate) {
+                dashboardLimitDate.textContent = formatCzechDate(savedLimitDate);
+            }
+            if (limitDateInput) {
+                limitDateInput.value = savedLimitDate;
+            }
 
             if (calendar) {
                 calendar.setOption('validRange', {
@@ -1429,28 +1478,59 @@ if (DOM.publishBtn) {
                 calendar.refetchEvents();
             }
 
-            if (DOM.dashboardLimitDate) {
-                DOM.dashboardLimitDate.textContent = formatCzechDate(savedLimitDate);
-            }
-            if (DOM.limitDateInput) {
-                DOM.limitDateInput.value = savedLimitDate;
-            }
-
-            // Aktualizace filtru "Do" na dashboardu a přepočítání grafů (pokud není aktivní filtr sezóny/měsíce)
-            const hasSeasonOrMonth = Boolean(DOM.filterSeason?.value || DOM.filterMonth?.value);
-            if (!hasSeasonOrMonth && DOM.chartEndDate) {
-                DOM.chartEndDate.value = savedLimitDate;
-            }
-            if (typeof initDashboard === "function") {
-                initDashboard();
-            }
-
-            DOM.publishBtn.disabled = true;
-            DOM.publishBtn.classList.add("is-synced");
-            showFormMessage(DOM.adminEventsForm, "Rozpis byl aktualizován.", true);
+            setScheduleButtonsState(false);
+            showFormMessage(DOM.publishBtn, "Rozpis byl aktualizován.", true);
         } catch (err) {
             console.error("Chyba při aktualizaci limitního data:", err);
-            showFormMessage(DOM.adminEventsForm, "Rozpis se nepodařilo aktualizovat.", false);
+            setScheduleButtonsState(true);
+            showFormMessage(DOM.publishBtn, "Rozpis se nepodařilo aktualizovat.", false);
         }
-    });
-}
+        return;
+    }
+
+    // 2. Kliknutí na ZRUŠIT ZMĚNY (#discardScheduleChangesBtn)
+    const discardBtn = e.target.closest("#discardBtn");
+    if (discardBtn) {
+        if (!confirm("Opravdu chcete zrušit všechny nepublikované změny?")) return;
+
+        try {
+            const response = await fetch('/api/events/discard-changes', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' }
+            });
+            const res = await response.json();
+
+            if (!response.ok || !res.success) {
+                throw new Error(res.error || "Změny se nepodařilo zrušit.");
+            }
+
+            latestEventLimitDate = savedLimitDate;
+
+            const limitDateInput = document.getElementById("limitDate");
+            if (limitDateInput && savedLimitDate) {
+                limitDateInput.value = savedLimitDate;
+            }
+
+            if (typeof resetFormMode === "function") {
+                resetFormMode();
+            }
+
+            if (calendar) {
+                if (savedLimitDate) {
+                    calendar.setOption('validRange', {
+                        end: addOneDay(savedLimitDate)
+                    });
+                }
+                calendar.refetchEvents();
+            }
+
+            const targetBtn = DOM.publishBtn || discardBtn;
+            setScheduleButtonsState(false);
+            showFormMessage(targetBtn, "Nepublikované změny byly zrušeny.", true);
+        } catch (err) {
+            console.error("Chyba při rušení změn:", err);
+            const targetBtn = document.getElementById("updateLimitDateBtn") || discardBtn;
+            showFormMessage(targetBtn, "Změny se nepodařilo zrušit.", false);
+        }
+    }
+});
