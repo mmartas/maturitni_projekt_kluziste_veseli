@@ -258,6 +258,9 @@ function resetFormMode() {
     DOM.clientInfo.forEach(element => {
         element.classList.remove("active");
     })
+    DOM.schoolInfo.forEach(element => {
+        element.classList.remove("active");
+    })
 
     if (DOM.repeatGroup) DOM.repeatGroup.style.display = "flex";
     if (DOM.repeatUntilGroup) DOM.repeatUntilGroup.style.display = "none";

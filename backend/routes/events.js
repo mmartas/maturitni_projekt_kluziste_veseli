@@ -19,17 +19,19 @@ router.get('/', async (req, res) => {
                     COALESCE(e.draft_type, e.type) AS type,
                     e.is_published,
                     IF(r.id IS NOT NULL, 1, 0) AS booked,
+                    r.school_name,
                     r.name AS client_name,
                     r.surname AS client_surname,
                     r.phone AS client_phone,
                     r.email AS client_email
                 FROM events e
-                LEFT JOIN reservations r ON e.id = r.event_id AND r.pending_delete = 0
+                LEFT JOIN reservations r ON e.id = r.event_id
                 WHERE e.pending_delete = 0
             `
             : `
                 SELECT e.id, e.title, e.start, e.end, e.type, e.is_published,
                     IF(r.id IS NOT NULL, 1, 0) AS booked,
+                    r.school_name,
                     r.name AS client_name,
                     r.surname AS client_surname,
                     r.phone AS client_phone,
@@ -41,21 +43,36 @@ router.get('/', async (req, res) => {
 
         const [rows] = await pool.query(query);
 
-        const formattedRows = rows.map(row => ({
-            id: row.id,
-            title: row.booked ? `Obsazeno: ${row.client_surname}` : row.title,
-            start: row.start,
-            end: row.end,
-            extendedProps: {
-                type: row.type,
-                booked: row.booked === 1,
-                client_name: row.client_name,
-                client_surname: row.client_surname,
-                client_phone: row.client_phone,
-                client_email: row.client_email,
-                is_published: row.is_published === 1
+        const formattedRows = rows.map(row => {
+            let displayTitle = row.title;
+
+            if (row.booked) {
+                if (row.type === 'school') {
+                    displayTitle = row.school_name || 'Obsazeno (škola)';
+                } else {
+                    displayTitle = `Obsazeno: ${row.client_surname}`;
+                }
+            } else if (row.type === 'school') {
+                displayTitle = 'Pronájem pro školy';
             }
-        }));
+
+            return {
+                id: row.id,
+                title: displayTitle,
+                start: row.start,
+                end: row.end,
+                extendedProps: {
+                    type: row.type,
+                    booked: row.booked === 1,
+                    school_name: row.school_name,
+                    client_name: row.client_name,
+                    client_surname: row.client_surname,
+                    client_phone: row.client_phone,
+                    client_email: row.client_email,
+                    is_published: row.is_published === 1
+                }
+            };
+        });
 
         res.json(formattedRows);
     } catch (err) {
@@ -72,6 +89,7 @@ router.post('/', async (req, res) => {
             start,
             end,
             type,
+            school_name,
             name,
             surname,
             phone,
@@ -92,6 +110,9 @@ router.post('/', async (req, res) => {
         let createdCount = 0;
         let skippedCount = 0;
 
+        const hasSchoolBooking = type === 'school' && school_name && school_name.trim() !== '';
+        const hasPrivateBooking = surname && surname.trim() !== '';
+
         for (const slot of occurrences) {
             const [overlapping] = await pool.query(
                 "SELECT id FROM events WHERE pending_delete = 0 AND start < ? AND end > ?",
@@ -109,10 +130,18 @@ router.post('/', async (req, res) => {
             );
             const eventId = result.insertId;
 
-            if (surname && surname.trim() !== '') {
+            if (hasSchoolBooking || hasPrivateBooking) {
                 await pool.query(
-                    "INSERT INTO reservations (event_id, name, surname, email, phone, date) VALUES (?, ?, ?, ?, ?, ?)",
-                    [eventId, name || '', surname, email || '', phone || '', slot.start]
+                    "INSERT INTO reservations (event_id, school_name, name, surname, email, phone, date) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    [
+                        eventId,
+                        hasSchoolBooking ? school_name.trim() : null,
+                        name || '',
+                        surname || '',
+                        email || '',
+                        phone || '',
+                        slot.start
+                    ]
                 );
             }
 
@@ -149,7 +178,7 @@ router.post('/', async (req, res) => {
 router.put('/:id', async (req, res) => {
     try {
         const eventId = req.params.id;
-        const { title, start, end, type, name, surname, phone, email, date } = req.body;
+        const { title, start, end, type, school_name, name, surname, phone, email, date } = req.body;
 
         const [overlapping] = await pool.query(
             `SELECT id FROM events
@@ -189,16 +218,40 @@ router.put('/:id', async (req, res) => {
 
         const [existingRes] = await pool.query("SELECT id FROM reservations WHERE event_id = ?", [eventId]);
 
-        if (existingRes.length > 0) {
-            await pool.query(
-                "UPDATE reservations SET name = ?, surname = ?, email = ?, phone = ?, date = ? WHERE event_id = ?",
-                [name || '', surname || '', email || '', phone || '', date || start, eventId]
-            );
-        } else if (type === 'booked' || (surname && surname.trim() !== '')) {
-            await pool.query(
-                "INSERT INTO reservations (event_id, name, surname, email, phone, date) VALUES (?, ?, ?, ?, ?, ?)",
-                [eventId, name || '', surname || '', email || '', phone || '', date || start]
-            );
+        const hasSchoolBooking = type === 'school' && school_name && school_name.trim() !== '';
+        const hasPrivateBooking = type === 'booked' || (type === 'rent' && surname && surname.trim() !== '');
+
+        if (hasSchoolBooking || hasPrivateBooking) {
+            if (existingRes.length > 0) {
+                await pool.query(
+                    "UPDATE reservations SET school_name = ?, name = ?, surname = ?, email = ?, phone = ?, date = ? WHERE event_id = ?",
+                    [
+                        hasSchoolBooking ? school_name.trim() : null,
+                        name || '',
+                        surname || '',
+                        email || '',
+                        phone || '',
+                        date || start,
+                        eventId
+                    ]
+                );
+            } else {
+                await pool.query(
+                    "INSERT INTO reservations (event_id, school_name, name, surname, email, phone, date) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    [
+                        eventId,
+                        hasSchoolBooking ? school_name.trim() : null,
+                        name || '',
+                        surname || '',
+                        email || '',
+                        phone || '',
+                        date || start
+                    ]
+                );
+            }
+        } else {
+            // Pokud admin přepnul zpět na volný "Pronájem pro školy" nebo volný pronájem, rezervaci smaže
+            await pool.query("DELETE FROM reservations WHERE event_id = ?", [eventId]);
         }
 
         await updateRentCounts();

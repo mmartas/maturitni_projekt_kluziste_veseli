@@ -103,11 +103,7 @@ document.addEventListener('DOMContentLoaded', async function () {
             console.log(booked);
 
             if(type === 'rent') {
-                if(!booked) {
-                    return ['event-rent-available'];
-                } else {
-                    return ['event-rent-booked'];
-                }
+                return booked ? ['event-rent-booked'] : ['event-rent-available'];
             } else if (type === 'public') {
                 return ['event-public'];
             } else if (type === 'booked') {
@@ -115,7 +111,7 @@ document.addEventListener('DOMContentLoaded', async function () {
             } else if (type === 'maintenance') {
                 return ['event-maintenance'];
             } else if (type === 'school') {
-                return ['event-school'];
+                return booked ? ['event-school-booked'] : ['event-school-available'];
             }
             return [];
         },

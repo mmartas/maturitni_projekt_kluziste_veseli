@@ -43,6 +43,9 @@ const DOM = {
     get adminBookedClientTel() { return document.getElementById("adminBookedClientTel"); },
     get adminBookedClientEmail() { return document.getElementById("adminBookedClientEmail"); },
 
+    get schoolInfo() { return document.querySelectorAll(".schoolInfo"); },
+    get adminSchoolName() { return document.getElementById("adminSchoolName"); },
+
     // Dashboard a filtry
     get limitDateInput() { return document.getElementById("limitDate"); },
     get dashboardLimitDate() { return document.getElementById("endEventsDate"); },
@@ -662,25 +665,37 @@ function initCalendar() {
             const clientTelInput = DOM.adminBookedClientTel;
             const clientEmailInput = DOM.adminBookedClientEmail;
 
-            if (currentEventIsBooked) {
-                DOM.clientInfo.forEach(element => element.classList.add("active"));
+            if (eventType === "school" && currentEventIsBooked) {
+                DOM.eventTitle.value = "school_booked";
+                DOM.schoolInfo.forEach(el => el.classList.add("active"));
+                DOM.clientInfo.forEach(el => el.classList.add("active"));
+                DOM.adminSchoolName.value = props.school_name || "";
                 clientNameInput.value = props.client_name || "";
                 clientSurnameInput.value = props.client_surname || "";
                 clientTelInput.value = props.client_phone || "";
                 clientEmailInput.value = props.client_email || "";
+            } else if (currentEventIsBooked) {
                 DOM.eventTitle.value = "booked";
+                DOM.schoolInfo.forEach(el => el.classList.remove("active"));
+                DOM.clientInfo.forEach(el => el.classList.add("active"));
+                DOM.adminSchoolName.value = "";
+                clientNameInput.value = props.client_name || "";
+                clientSurnameInput.value = props.client_surname || "";
+                clientTelInput.value = props.client_phone || "";
+                clientEmailInput.value = props.client_email || "";
 
                 if (DOM.repeatGroup) DOM.repeatGroup.style.display = "none";
                 if (DOM.repeatUntilGroup) DOM.repeatUntilGroup.style.display = "none";
                 if (DOM.eventRepeatUntil) DOM.eventRepeatUntil.required = false;
-
             } else {
-                DOM.clientInfo.forEach(element => element.classList.remove("active"));
+                DOM.eventTitle.value = eventType;
+                DOM.schoolInfo.forEach(el => el.classList.remove("active"));
+                DOM.clientInfo.forEach(el => el.classList.remove("active"));
+                DOM.adminSchoolName.value = "";
                 clientNameInput.value = "";
                 clientSurnameInput.value = "";
                 clientTelInput.value = "";
                 clientEmailInput.value = "";
-                DOM.eventTitle.value = eventType;
             }
 
             DOM.eventStart.value = info.event.startStr.slice(0, 16);
@@ -708,7 +723,10 @@ function initCalendar() {
             } else if (type === 'public') return ['event-public'];
             else if (type === 'booked') return ['event-booked'];
             else if (type === 'maintenance') return ['event-maintenance'];
-            else if (type === 'school') return ['event-school'];
+            else if (type === 'school') {
+                if(!booked) return ['event-school'];
+                else return ['event-school-booked'];
+            } 
             return [];
         },
 
@@ -766,8 +784,21 @@ DOM.eventTitle.addEventListener("change", function(e) {
         DOM.clientInfo.forEach(element => {
             element.classList.add("active");
         })
+        DOM.schoolInfo.forEach(element => {
+            element.classList.remove("active");
+        })
+    } else if(this.value === "school_booked") {
+        DOM.schoolInfo.forEach(element => {
+            element.classList.add("active");
+        })
+        DOM.clientInfo.forEach(element => {
+            element.classList.remove("active");
+        })
     } else {
         DOM.clientInfo.forEach(element => {
+            element.classList.remove("active");
+        })
+        DOM.schoolInfo.forEach(element => {
             element.classList.remove("active");
         })
     }
@@ -837,13 +868,17 @@ DOM.adminEventsForm.addEventListener("submit", function(e) {
     const clientSurnameVal = DOM.adminBookedClientSurname.value;
     const clientTelVal = DOM.adminBookedClientTel.value;
     const clientEmailVal = DOM.adminBookedClientEmail.value;
+    const schoolNameVal = DOM.adminSchoolName.value;
     
     let eventType = selectedType;
     let eventTitleText = "";
 
-    if(selectedType === "public") eventTitleText = "Veřejné bruslení";
-    else if (selectedType === "school") eventTitleText = "Školní akce";
-    else if (selectedType === "rent") eventTitleText = "Možnost pronájmu";
+    if (selectedType === "public") eventTitleText = "Veřejné bruslení";
+    else if (selectedType === "school") eventTitleText = "Pronájem pro školy";
+    else if (selectedType === "school_booked") {
+        eventTitleText = "Pronájem pro školy";
+        eventType = "school";
+    } else if (selectedType === "rent") eventTitleText = "Možnost pronájmu";
     else if (selectedType === "maintenance") eventTitleText = "Údržba ledu";
     else if (selectedType === "booked") {
         eventTitleText = "Možnost pronájmu";
@@ -869,6 +904,7 @@ DOM.adminEventsForm.addEventListener("submit", function(e) {
         start: startVal,
         end: endVal,
         type: eventType,
+        school_name: schoolNameVal,
         name: clientNameVal,
         surname: clientSurnameVal,
         phone: clientTelVal,

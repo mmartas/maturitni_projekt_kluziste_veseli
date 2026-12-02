@@ -348,10 +348,10 @@ input, select, textarea {
     gap: 0.5rem;
 }
 
-.clientInfo {
+.clientInfo, .schoolInfo {
     display: none !important;
 }
-.clientInfo.active {
+.clientInfo.active, .schoolInfo.active {
     display: flex !important;
 }
 

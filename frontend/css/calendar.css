@@ -87,18 +87,25 @@
 
 /* eventy */
 .event-rent {
-    background-color: green !important;
+    background-color: red !important;
 }
 .event-rent-available {
     cursor: pointer !important;
-    background-color: green !important;
+    background-color: red !important;
 }
 .event-rent-booked {
     background-color: red !important;
     cursor: default !important;
 }
-.event-public {
+.event-school-booked {
     background-color: #FED403 !important;
+}
+.event-school-available {
+    background-color: #b89a00 !important;
+}
+    
+.event-public {
+    background-color: green !important;
 }
 .event-booked {
     background-color: red !important;
@@ -107,7 +114,7 @@
     background-color: gray !important;
 }
 .event-school {
-    background-color: blue !important;
+    background-color: #b89a00 !important;
 }
 .past-event, .past-event * {
     cursor: default !important;
