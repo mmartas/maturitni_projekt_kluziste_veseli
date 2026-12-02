@@ -168,16 +168,16 @@
                                     <label>Událost: </label>
                                     <select id="eventTitle" required>
                                         <option value="public">Veřejné bruslení</option>
-                                        <option value="rent">Možnost pronájmu</option>
                                         <option value="maintenance">Úklid ledu</option>
+                                        <option value="rent">Možnost pronájmu</option>
+                                        <option value="booked">Možnost pronájmu - obsazeno</option>
                                         <option value="school">Školní akce</option>
-                                        <option value="booked">Obsazeno</option>
-                                        <option value="school_booked">Obsazeno škola</option>
+                                        <option value="school_booked">Školní akce - obsazeno</option>
                                     </select>
                                 </div>
                                 <div class="form_group schoolInfo">
                                     <label for="adminSchoolName">Název školy:</label>
-                                    <input type="text" id="adminSchoolName" placeholder="Např. ZŠ Veselí">
+                                    <input type="text" id="adminSchoolName">
                                 </div>
                                 <div class="form_group clientInfo">
                                     <label for="">Příjmení klienta: </label>
@@ -187,7 +187,7 @@
                                     <label for="">Jméno klienta: </label>
                                     <input class="name-input" type="text" id="adminBookedClientName">
                                 </div>
-                                <div class="form_group clientInfo">
+                                <div class="form_group clientInfo schoolInfo">
                                     <label for="">Tel. klienta: </label>
                                     <input class="phone-input" type="tel" id="adminBookedClientTel">
                                 </div>

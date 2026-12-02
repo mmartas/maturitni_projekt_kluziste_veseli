@@ -184,12 +184,6 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
-    // pokud v URL žádný hashtag není, otevře se dashboard nebo první položka
-    const defaultItem = navItems.find(item => item.content && item.content.id === 'dashboard') || navItems[0];
-    if (defaultItem) {
-        showSection(defaultItem);
-    }
-
     /**
      * Dashboard
     */
@@ -781,18 +775,18 @@ function initCalendar() {
 // zobrazení inputů pro vyplnění údajů, po kliku na rezervovaný termín
 DOM.eventTitle.addEventListener("change", function(e) {
     if(this.value === "booked") {
-        DOM.clientInfo.forEach(element => {
-            element.classList.add("active");
-        })
         DOM.schoolInfo.forEach(element => {
             element.classList.remove("active");
+        })
+        DOM.clientInfo.forEach(element => {
+            element.classList.add("active");
         })
     } else if(this.value === "school_booked") {
-        DOM.schoolInfo.forEach(element => {
-            element.classList.add("active");
-        })
         DOM.clientInfo.forEach(element => {
             element.classList.remove("active");
+        })
+        DOM.schoolInfo.forEach(element => {
+            element.classList.add("active");
         })
     } else {
         DOM.clientInfo.forEach(element => {
@@ -1220,7 +1214,7 @@ function loadAdminReservations() {
                         card.innerHTML = `
                             <div class="card-time">${timeRange}</div>
                             <div class="card-client-info">
-                                <span>${ev.name} ${ev.surname}</span>
+                                <span>${ev.school_name || `${ev.name} ${ev.surname}`}</span>
                                 <span><i class="fa-solid fa-phone"></i> ${ev.phone}</span>
                                 <span><i class="fa-solid fa-envelope"></i> ${ev.email}</span>
                                 <span><i class="fa-solid fa-sticky-note"></i> ${ev.note || "- - - - -"}</span>

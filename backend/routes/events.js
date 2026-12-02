@@ -25,7 +25,7 @@ router.get('/', async (req, res) => {
                     r.phone AS client_phone,
                     r.email AS client_email
                 FROM events e
-                LEFT JOIN reservations r ON e.id = r.event_id
+                LEFT JOIN reservations r ON e.id = r.event_id AND r.pending_delete = 0
                 WHERE e.pending_delete = 0
             `
             : `
@@ -224,7 +224,7 @@ router.put('/:id', async (req, res) => {
         if (hasSchoolBooking || hasPrivateBooking) {
             if (existingRes.length > 0) {
                 await pool.query(
-                    "UPDATE reservations SET school_name = ?, name = ?, surname = ?, email = ?, phone = ?, date = ? WHERE event_id = ?",
+                    "UPDATE reservations SET school_name = ?, name = ?, surname = ?, email = ?, phone = ?, date = ?, pending_delete = 0 WHERE event_id = ?",
                     [
                         hasSchoolBooking ? school_name.trim() : null,
                         name || '',
